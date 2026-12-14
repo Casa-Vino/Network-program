@@ -166,6 +166,15 @@ class _SendFilesScreenState extends State<SendFilesScreen> {
               ),
             ],
           ),
+          if (_files.isEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Large files (GBs): use "Share a folder". "Pick files" makes '
+              'Android copy each file into the app first, which can take a '
+              'long time and needs the same amount of free space again.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
           if (_files.isNotEmpty && _url == null) ...[
             const SizedBox(height: 10),
             Text(
