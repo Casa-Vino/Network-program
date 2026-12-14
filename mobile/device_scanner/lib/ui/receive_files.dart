@@ -7,6 +7,7 @@ import '../services/discovery_beacon.dart';
 import '../services/dropbox_server.dart';
 import '../services/keep_awake.dart';
 import '../services/net_util.dart';
+import 'manual_address.dart';
 
 /// Two ways to receive:
 ///  * browse nearby *sharing* devices and pull their files as a zip, or
@@ -25,6 +26,7 @@ class _ReceiveFilesScreenState extends State<ReceiveFilesScreen> {
   StreamSubscription<List<ShareInfo>>? _sub;
   List<ShareInfo> _shares = [];
   bool _dropActive = false;
+  String? _dropAddr; // ip:port shown while the drop box is on
   String? _error;
 
   @override
@@ -73,10 +75,30 @@ class _ReceiveFilesScreenState extends State<ReceiveFilesScreen> {
         role: 'dropbox',
       );
       await KeepAwake.acquire();
-      if (mounted) setState(() => _dropActive = true);
+      final ip = await localIPv4();
+      if (mounted) {
+        setState(() {
+          _dropActive = true;
+          _dropAddr = ip == null ? null : '$ip:${_dropbox.port}';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not start drop box: $e');
     }
+  }
+
+  Future<void> _manual() async {
+    final info = await connectByAddress(context, _discovery,
+        hint: 'Type the address shown on the sending device '
+            '(the http://… link under its QR code).');
+    if (info == null || !mounted) return;
+    if (info.role == 'dropbox') {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${info.name} is a drop box (it receives). To send '
+              'to it, use Send → Send to a device on this one.')));
+      return;
+    }
+    await _receive(info);
   }
 
   Future<void> _receive(ShareInfo share) async {
@@ -173,7 +195,21 @@ class _ReceiveFilesScreenState extends State<ReceiveFilesScreen> {
   Widget build(BuildContext context) {
     final sharers = _shares.where((s) => s.role != 'dropbox').toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Receive from a device')),
+      appBar: AppBar(
+        title: const Text('Receive from a device'),
+        actions: [
+          IconButton(
+            tooltip: 'Search again',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => _discovery.sweep(),
+          ),
+          IconButton(
+            tooltip: 'Connect by address',
+            icon: const Icon(Icons.dialpad),
+            onPressed: _manual,
+          ),
+        ],
+      ),
       body: Column(
         children: [
           _dropBoxCard(context),
@@ -254,6 +290,15 @@ class _ReceiveFilesScreenState extends State<ReceiveFilesScreen> {
                     style: theme.textTheme.bodyMedium),
               ),
             ),
+          if (_dropActive && _dropAddr != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SelectableText(
+                'Address: $_dropAddr   (if the sender can\'t see this device, '
+                'use "Connect by address" there and type this)',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
         ],
       ),
     );
@@ -279,6 +324,8 @@ class _ReceiveFilesScreenState extends State<ReceiveFilesScreen> {
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            const SizedBox(height: 16),
+            Text(kDiscoveryTips, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),

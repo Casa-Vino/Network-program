@@ -6,6 +6,7 @@ import '../services/discovery_beacon.dart';
 import '../services/file_server.dart';
 import '../services/keep_awake.dart';
 import '../services/pusher.dart';
+import 'manual_address.dart';
 
 /// Discovers nearby drop boxes and pushes the given files to the chosen one.
 class PickTargetScreen extends StatefulWidget {
@@ -124,10 +125,38 @@ class _PickTargetScreenState extends State<PickTargetScreen> {
     if (mounted) Navigator.of(context).pop(); // leave the picker
   }
 
+  Future<void> _manual() async {
+    final info = await connectByAddress(context, _discovery,
+        hint: 'On the receiving device, turn on the drop box — its address '
+            'is shown there. Type it here.');
+    if (info == null || !mounted) return;
+    if (info.role != 'dropbox') {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${info.name} is sharing files, not accepting them. '
+              'Turn on "Act as a drop box" on it.')));
+      return;
+    }
+    await _send(info);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Send to a device')),
+      appBar: AppBar(
+        title: const Text('Send to a device'),
+        actions: [
+          IconButton(
+            tooltip: 'Search again',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => _discovery.sweep(),
+          ),
+          IconButton(
+            tooltip: 'Connect by address',
+            icon: const Icon(Icons.dialpad),
+            onPressed: _manual,
+          ),
+        ],
+      ),
       body: _error != null
           ? Center(
               child: Padding(
@@ -171,6 +200,14 @@ class _PickTargetScreenState extends State<PickTargetScreen> {
               '"Act as a drop box". It will appear here.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            Text(kDiscoveryTips, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _manual,
+              icon: const Icon(Icons.dialpad),
+              label: const Text('Connect by address'),
             ),
           ],
         ),

@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'discovery_beacon.dart';
+
 import 'net_util.dart';
 
 /// A receive-side "drop box": an HTTP server that accepts file uploads and
@@ -49,6 +51,21 @@ class DropBoxServer {
     final res = req.response;
     final segs = req.uri.pathSegments.where((s) => s.isNotEmpty).toList();
     try {
+      // Unauthenticated discovery probe (same info the UDP beacon broadcasts),
+      // so peers can find us even where the router drops broadcast.
+      if (req.method == 'GET' &&
+          segs.length == 1 &&
+          segs[0] == 'devscan.json') {
+        final info = ShareBeacon.payloadForPort(port);
+        if (info == null) {
+          res.statusCode = HttpStatus.notFound;
+        } else {
+          res.headers.contentType = ContentType('application', 'json');
+          res.write(jsonEncode(info));
+        }
+        await res.close();
+        return;
+      }
       if (segs.isEmpty || segs[0] != token) {
         res.statusCode = HttpStatus.forbidden;
         await res.close();
